@@ -1,0 +1,22 @@
+@if (auth.carregando()) {
+  <main class="acesso"><div class="caixa"><p>Verificando sessão...</p></div></main>
+} @else if (auth.erroInicial()) {
+  <main class="acesso"><div class="caixa"><h1>Não foi possível acessar a loja</h1>
+    <p role="alert">{{ auth.erroInicial() }}</p>
+    <button type="button" (click)="auth.verificarSessao()">Tentar novamente</button>
+  </div></main>
+} @else if (auth.usuario()) {
+  <router-outlet />
+} @else {
+  <main class="acesso"><div class="caixa">
+    <div class="marca">✦ Minha Loja</div>
+    <h1>Bem-vindo de volta</h1>
+    <p>Entre para acessar o estoque e as vendas.</p>
+    @if (erro()) { <p class="erro" role="alert">{{ erro() }}</p> }
+    <form (ngSubmit)="entrar()">
+      <label>Usuário<input name="usuario" [(ngModel)]="usuario" autocomplete="username" required /></label>
+      <label>Senha<input name="senha" [(ngModel)]="senha" type="password" autocomplete="current-password" required /></label>
+      <button type="submit" [disabled]="enviando()">{{ enviando() ? 'Entrando...' : 'Entrar' }}</button>
+    </form>
+  </div></main>
+}

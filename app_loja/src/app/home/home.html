@@ -1,0 +1,199 @@
+<header class="topo">
+  <div class="topo-conteudo">
+    <a class="marca" routerLink="/home"><span class="marca-icone">✦</span> Minha Loja</a>
+    <nav aria-label="Navegação principal">
+      <a routerLink="/home" fragment="inicio">Visão geral</a>
+      <a routerLink="/home" fragment="produtos">Produtos</a>
+      <a routerLink="/home" fragment="vendas">Vendas</a>
+      <a routerLink="/home" fragment="historico">Histórico</a>
+      @if (auth.usuario()?.administrador) { <a routerLink="/home" fragment="usuarios">Usuários</a> }
+    </nav>
+    <span class="local"><span></span> {{ auth.usuario()?.usuario }}</span>
+    <button class="link" type="button" (click)="sair()" [disabled]="operando()">Sair</button>
+  </div>
+</header>
+
+<main class="pagina" id="inicio">
+  <div class="cabecalho">
+    <div>
+      <div class="sobretitulo">PAINEL DE CONTROLE</div>
+      <h1>Olá, bem-vindo à Loja Exemplo<span>✦</span></h1>
+      <p>Acompanhe seu estoque e suas vendas em um só lugar.</p>
+    </div>
+    <a class="botao botao-primario" href="#form-produto">+ Novo produto</a>
+  </div>
+
+  @if (estoque.erroCarregamento()) {
+    <div class="aviso erro" role="alert">{{ estoque.erroCarregamento() }}
+      <button class="link" type="button" (click)="atualizarDados()" [disabled]="estoque.carregando()">Atualizar dados</button>
+    </div>
+  } @else if (estoque.carregando()) {
+    <div class="aviso" role="status">Carregando dados da loja...</div>
+  }
+  @if (mensagem()) {
+    <div class="notificacao" [class.erro]="erro()" role="status">
+      {{ mensagem() }}
+      <button type="button" aria-label="Fechar mensagem" (click)="mensagem.set('')">×</button>
+    </div>
+  }
+
+  <div class="cartoes" aria-label="Resumo da loja">
+    <article class="cartao-resumo"><span class="icone roxo">▦</span><div><p>Produtos cadastrados</p><strong>{{ estoque.produtos().length }}</strong><small>Itens no catálogo</small></div></article>
+    <article class="cartao-resumo"><span class="icone azul">▣</span><div><p>Quantidades em estoque</p><strong>{{ unidades() }}</strong><small>Soma das quantidades cadastradas</small></div></article>
+    <article class="cartao-resumo"><span class="icone verde">↗</span><div><p>Faturamento de hoje</p><strong>{{ dinheiro(faturamento()) }}</strong><small>{{ vendasHoje().length }} venda(s) · horário de Brasília</small></div></article>
+    <article class="cartao-resumo"><span class="icone laranja">!</span><div><p>Estoque baixo</p><strong>{{ estoque.estoqueBaixo().length }}</strong><small>Produtos precisam de atenção</small></div></article>
+  </div>
+
+  @if (estoque.estoqueBaixo().length) {
+    <div class="aviso atencao"><strong>⚠ Atenção ao estoque:</strong> {{ estoque.estoqueBaixo().length }} produto(s) atingiram o estoque mínimo.
+      <a href="#produtos">Ver produtos</a>
+    </div>
+  }
+
+  <section id="produtos" class="secao">
+    <div class="secao-titulo"><div><h2>Produtos e estoque</h2><p>Cadastre seus produtos e acompanhe as quantidades.</p></div></div>
+    <div class="grade-produtos">
+      <article class="painel">
+        <div class="painel-titulo"><div><h3>Consultar produtos</h3><p>Pesquise pelo código ou nome.</p></div><span class="contador">{{ produtosConsultados().length }} itens</span></div>
+        <label>Buscar produto<input type="search" [ngModel]="buscaProduto()" (ngModelChange)="buscaProduto.set($event)" placeholder="Código ou nome" /></label>
+        @if (auth.usuario()?.administrador) {
+          <label class="checkbox"><input type="checkbox" [ngModel]="mostrarExcluidos()" (ngModelChange)="mostrarExcluidos.set($event)" /> Consultar produtos excluídos</label>
+        }
+        @if (produtosConsultados().length) {
+          <div class="tabela-wrapper"><table><thead><tr><th>CÓD.</th><th>PRODUTO</th><th>UNIDADE</th><th>PREÇO</th><th>ESTOQUE</th><th>STATUS</th><th></th></tr></thead><tbody>
+            @for (produto of produtosConsultados(); track produto.id) {
+              <tr><td>{{ produto.id }}</td><td class="destaque">{{ produto.nome }}</td><td>{{ produto.unidade || 'Não informada' }}</td><td>{{ dinheiro(produto.precoCentavos) }}</td><td>{{ produto.quantidade }} <span class="muted">/ mín. {{ produto.minimo }}</span></td>
+                <td>@if (produto.excluidoEm) { <span class="etiqueta baixo">Excluído</span> } @else { <span class="etiqueta" [class.baixo]="produto.quantidade <= produto.minimo">{{ produto.quantidade <= produto.minimo ? 'Estoque baixo' : 'Em estoque' }}</span> }</td>
+                <td>@if (produto.excluidoEm) {
+                  @if (auth.usuario()?.administrador) { <button class="link" type="button" (click)="restaurarProduto(produto)" [disabled]="operando() || estoque.carregando() || !!estoque.erroCarregamento()">Restaurar</button> }
+                } @else {
+                  <button class="link" type="button" (click)="editarProduto(produto)" [disabled]="operando()">Editar</button>
+                  @if (auth.usuario()?.administrador) { <button class="link" type="button" (click)="excluirProduto(produto)" [disabled]="operando() || estoque.carregando() || !!estoque.erroCarregamento()">Excluir</button> }
+                }</td></tr>
+            }
+          </tbody></table></div>
+        } @else {
+          <div class="vazio"><span>▦</span><strong>Nenhum produto encontrado</strong><p>Altere a busca ou cadastre um produto.</p></div>
+        }
+      </article>
+      <div class="coluna">
+        <article class="painel" id="form-produto">
+          <h3>{{ editandoId === undefined ? 'Novo produto' : 'Editar produto' }}</h3>
+          <p>Preencha os dados do produto.</p>
+          <p>Código: {{ editandoId === undefined ? 'gerado após o cadastro' : editandoId }}</p>
+          <form (ngSubmit)="salvarProduto()">
+            <label>Nome do produto<input name="nome" [(ngModel)]="nome" maxlength="100" placeholder="Ex.: Camiseta básica" required /></label>
+            <label>Tipo de unidade<input name="unidade" [(ngModel)]="unidade" list="tipos-unidade" maxlength="20" placeholder="Ex.: UND, CX ou KIT" [required]="editandoId === undefined" /></label>
+            <datalist id="tipos-unidade"><option value="UND"></option><option value="CX"></option><option value="KIT"></option></datalist>
+            <p>A quantidade é contada na unidade informada; não há conversão automática ao alterá-la.</p>
+            <div class="campos-lado">
+              <label>Preço de venda (R$)<input name="preco" [(ngModel)]="preco" type="number" min="0" step="0.01" placeholder="0,00" required /></label>
+              <label>Estoque mínimo<input name="minimo" [(ngModel)]="minimo" type="number" min="0" step="1" required /></label>
+            </div>
+            @if (editandoId === undefined) {
+              <label>Estoque inicial<input name="quantidadeInicial" [(ngModel)]="quantidadeInicial" type="number" min="0" step="1" required /></label>
+            }
+            <div class="acoes"><button class="botao botao-primario" type="submit" [disabled]="operando() || estoque.carregando() || !!estoque.erroCarregamento()">{{ editandoId === undefined ? 'Cadastrar produto' : 'Salvar alterações' }}</button>
+              @if (editandoId !== undefined) { <button class="botao botao-secundario" type="button" (click)="limparProduto()" [disabled]="operando()">Cancelar</button> }
+            </div>
+          </form>
+        </article>
+        <article class="painel">
+          <h3>Entrada de estoque</h3><p>Registre a chegada de novos produtos.</p>
+          <form (ngSubmit)="registrarEntrada()">
+            <label>Produto<select name="entradaProduto" [(ngModel)]="entradaProdutoId"><option [ngValue]="null">Selecione um produto</option>
+              @for (produto of estoque.produtos(); track produto.id) { <option [ngValue]="produto.id">{{ produto.id }} — {{ produto.nome }} ({{ produto.unidade || 'unidade não informada' }})</option> }
+            </select></label>
+            <label>Quantidade<input name="entradaQuantidade" [(ngModel)]="entradaQuantidade" type="number" min="1" step="1" placeholder="0" /></label>
+            <button class="botao botao-secundario largura-total" type="submit" [disabled]="operando() || estoque.carregando() || !!estoque.erroCarregamento()">Registrar entrada</button>
+          </form>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section id="vendas" class="secao">
+    <div class="secao-titulo"><div><h2>Registrar venda</h2><p>Adicione os produtos e finalize para atualizar o estoque.</p></div></div>
+    <div class="grade-vendas">
+      <article class="painel">
+        <h3>Adicionar produtos</h3><p>Selecione os itens para esta venda.</p>
+        <form (ngSubmit)="adicionarItem()">
+          <label>Produto<select name="vendaProduto" [(ngModel)]="vendaProdutoId"><option [ngValue]="null">Selecione um produto</option>
+            @for (produto of estoque.produtos(); track produto.id) { <option [ngValue]="produto.id">{{ produto.id }} — {{ produto.nome }} — {{ produto.quantidade }} {{ produto.unidade || '(unidade não informada)' }}</option> }
+          </select></label>
+          <label>Quantidade<input name="vendaQuantidade" [(ngModel)]="vendaQuantidade" type="number" min="1" step="1" /></label>
+          <button class="botao botao-secundario largura-total" type="submit" [disabled]="operando() || estoque.carregando() || !!estoque.erroCarregamento()">+ Adicionar à venda</button>
+        </form>
+      </article>
+      <article class="painel">
+        <div class="painel-titulo"><div><h3>Resumo da venda</h3><p>Confira os itens antes de finalizar.</p></div><span class="contador">{{ carrinho.length }} itens</span></div>
+        @if (carrinho.length) {
+          <div class="tabela-wrapper"><table><thead><tr><th>PRODUTO</th><th>QTD.</th><th>SUBTOTAL</th><th></th></tr></thead><tbody>
+            @for (item of carrinho; track item.produtoId) {
+              <tr><td class="destaque">{{ produto(item.produtoId)?.nome || 'Produto não disponível' }}</td><td>{{ item.quantidade }}</td><td>{{ dinheiro(item.precoCentavos * item.quantidade) }}</td><td><button class="link" type="button" (click)="removerItem(item.produtoId)" [disabled]="operando()">Remover</button></td></tr>
+            }
+          </tbody></table></div>
+        } @else { <div class="vazio compacto"><span>◇</span><strong>Sua venda está vazia</strong><p>Adicione produtos para começar.</p></div> }
+        <div class="total"><span>Total da venda</span><strong>{{ dinheiro(totalCarrinho()) }}</strong></div>
+        <button class="botao botao-primario largura-total" type="button" (click)="finalizarVenda()" [disabled]="!carrinho.length || operando() || estoque.carregando() || !!estoque.erroCarregamento()">Finalizar venda</button>
+        @if (auth.usuario()?.administrador) {
+          <button class="botao botao-secundario largura-total" type="button" (click)="cancelarCarrinho()" [disabled]="!carrinho.length || operando() || estoque.carregando() || !!estoque.erroCarregamento()">Cancelar venda em andamento</button>
+        }
+      </article>
+    </div>
+  </section>
+
+  <section id="historico" class="secao">
+    <div class="secao-titulo"><div><h2>Histórico e relatórios</h2><p>Consulte as movimentações e o desempenho da loja.</p></div></div>
+    <div class="grade-historico">
+      <article class="painel"><h3>Vendas registradas</h3><p>Histórico completo da loja.</p>
+        @if (vendasRecentes().length) {
+          <div class="lista">@for (venda of vendasRecentes(); track venda.id) {
+            <div class="linha-historico"><div><strong>Venda #{{ venda.id }}</strong><small>{{ dataHora(venda.data) }}</small>
+              <span>@for (item of venda.itens; track item.produtoId; let ultimo = $last) { {{ item.quantidade }}× {{ item.nome }}{{ ultimo ? '' : ', ' }} }</span>
+              @if (venda.canceladaEm) { <span class="venda-cancelada">Cancelada em {{ dataHora(venda.canceladaEm) }}</span> }
+              @else if (auth.usuario()?.administrador) { <button class="link" type="button" (click)="cancelarVenda(venda.id)" [disabled]="operando() || estoque.carregando() || !!estoque.erroCarregamento()">Cancelar venda</button> }
+            </div><strong>{{ dinheiro(venda.totalCentavos) }}</strong></div>
+          }</div>
+        } @else { <div class="vazio compacto"><strong>Nenhuma venda registrada</strong><p>Suas vendas aparecerão aqui.</p></div> }
+      </article>
+      <article class="painel"><h3>Faturamento por data</h3><p>Horário de Brasília; vendas canceladas não são incluídas.</p>
+        <label>Consultar data<input type="date" [max]="hoje()" [ngModel]="dataConsulta()" (ngModelChange)="dataConsulta.set($event)" /></label>
+        <button class="link" type="button" (click)="dataConsulta.set('')">Ver hoje</button>
+        <p>Data: {{ dataRelatorio().split('-').reverse().join('/') }}</p>
+        <p><strong>Faturamento: {{ dinheiro(faturamentoConsultado()) }}</strong> · {{ vendasConsultadas().length }} venda(s)</p>
+        <h3>Relatório por produto</h3><p>Quantidade e faturamento da data selecionada.</p>
+        @if (relatorio().length) {
+          <div class="tabela-wrapper"><table><thead><tr><th>PRODUTO</th><th>VENDIDOS</th><th>TOTAL</th></tr></thead><tbody>
+            @for (linha of relatorio(); track linha.produtoId) { <tr><td class="destaque">{{ linha.nome }}</td><td>{{ linha.quantidade }}</td><td>{{ dinheiro(linha.total) }}</td></tr> }
+          </tbody></table></div>
+        } @else { <div class="vazio compacto"><strong>Sem dados para o relatório</strong><p>Registre uma venda para acompanhar seus resultados.</p></div> }
+      </article>
+      <article class="painel"><h3>Entradas de estoque</h3><p>Histórico de reposições e estoques iniciais.</p>
+        @if (entradasRecentes().length) {
+          <div class="lista">@for (entrada of entradasRecentes(); track entrada.id) {
+            <div class="linha-historico"><div><strong>{{ entrada.nome }}</strong><small>{{ dataHora(entrada.data) }}</small></div><strong class="entrada">+{{ entrada.quantidade }}</strong></div>
+          }</div>
+        } @else { <div class="vazio compacto"><strong>Nenhuma entrada registrada</strong><p>As movimentações aparecerão aqui.</p></div> }
+      </article>
+    </div>
+  </section>
+  @if (auth.usuario()?.administrador) {
+    <section id="usuarios" class="secao">
+      <div class="secao-titulo"><div><h2>Usuários</h2><p>Cadastre pessoas que podem acessar a loja.</p></div></div>
+      <article class="painel">
+        <h3>Novo usuário</h3>
+        <p>Use de 3 a 50 letras, números, ponto, hífen ou sublinhado no usuário e uma senha de pelo menos 12 caracteres e no máximo 72 bytes.</p>
+        <form (ngSubmit)="criarUsuario()">
+          <div class="campos-lado">
+            <label>Usuário<input name="novoUsuario" [(ngModel)]="novoUsuario" autocomplete="off" required /></label>
+            <label>Senha<input name="novaSenha" [(ngModel)]="novaSenha" type="password" autocomplete="new-password" required /></label>
+          </div>
+          <label class="checkbox"><input name="novoAdministrador" [(ngModel)]="novoAdministrador" type="checkbox" /> Permitir que este usuário cadastre outros usuários</label>
+          <div><button class="botao botao-primario" type="submit" [disabled]="operando()">Cadastrar usuário</button></div>
+        </form>
+      </article>
+    </section>
+  }
+  <footer>Os dados da loja são armazenados no servidor.</footer>
+</main>

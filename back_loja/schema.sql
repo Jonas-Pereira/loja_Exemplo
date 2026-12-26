@@ -1,0 +1,60 @@
+CREATE TABLE usuarios (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  usuario VARCHAR(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
+  senha_hash VARCHAR(60) CHARACTER SET ascii NOT NULL,
+  administrador TINYINT UNSIGNED NOT NULL CHECK(administrador IN (0, 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE sessoes (
+  token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+  usuario_id INT UNSIGNED NOT NULL,
+  expira_em BIGINT UNSIGNED NOT NULL,
+  INDEX idx_sessoes_expira (expira_em),
+  FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE produtos (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  nome VARCHAR(100) NOT NULL,
+  nome_chave VARCHAR(100) NOT NULL UNIQUE,
+  unidade VARCHAR(20) NULL,
+  excluido_em VARCHAR(24) CHARACTER SET ascii NULL,
+  preco_centavos INT UNSIGNED NOT NULL,
+  quantidade INT UNSIGNED NOT NULL,
+  minimo INT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE entradas (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  data VARCHAR(24) CHARACTER SET ascii NOT NULL,
+  produto_id INT UNSIGNED NOT NULL,
+  nome VARCHAR(100) NOT NULL,
+  quantidade INT UNSIGNED NOT NULL CHECK(quantidade > 0),
+  FOREIGN KEY (produto_id) REFERENCES produtos(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE vendas (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  operacao_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+  data VARCHAR(24) CHARACTER SET ascii NOT NULL,
+  total_centavos BIGINT UNSIGNED NOT NULL,
+  cancelada_em VARCHAR(24) CHARACTER SET ascii NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE itens_venda (
+  venda_id INT UNSIGNED NOT NULL,
+  produto_id INT UNSIGNED NOT NULL,
+  nome VARCHAR(100) NOT NULL,
+  preco_centavos INT UNSIGNED NOT NULL,
+  quantidade INT UNSIGNED NOT NULL CHECK(quantidade > 0),
+  PRIMARY KEY(venda_id, produto_id),
+  FOREIGN KEY (venda_id) REFERENCES vendas(id),
+  FOREIGN KEY (produto_id) REFERENCES produtos(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE loja_controle (
+  id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+  versao INT UNSIGNED NOT NULL
+) ENGINE=InnoDB;
+
+INSERT INTO loja_controle (id, versao) VALUES (1, 4);
